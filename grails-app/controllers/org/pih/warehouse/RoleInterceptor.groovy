@@ -38,6 +38,8 @@ class RoleInterceptor {
 
     def static managerActions = [
         'inventory'               : ['createOutboundTransfer'],
+        'dataExport'              : ['render'],
+        'documentApi'             : ['uploadContent'],
         'localizationOverrideApi' : ['importMessages'],
         'stockMovementItemApi'    : ['eraseItem']
     ]

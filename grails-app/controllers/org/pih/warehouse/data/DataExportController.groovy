@@ -10,11 +10,7 @@
 package org.pih.warehouse.data
 
 import grails.converters.JSON
-import org.pih.warehouse.core.Document
-import org.pih.warehouse.core.DocumentCode
-import org.pih.warehouse.core.DocumentType
-
-import java.nio.charset.Charset
+import org.springframework.http.HttpStatus
 
 class DataExportController {
 
@@ -24,21 +20,28 @@ class DataExportController {
     }
 
     def render() {
-        Document document = Document.get(params.id)
-        String query = new String(document.fileContents, Charset.defaultCharset());
-        if (query) {
-            def data = dataService.executeQuery(query)
-            if (params.format == "csv") {
-                String csv = dataService.generateCsv(data)
-                response.setHeader("Content-disposition", "attachment; filename=\"${document.name}.csv\"")
-                render(contentType: "text/csv", text: csv.toString(), encoding: "UTF-8")
-                return
-            }
-            render dataService.executeQuery(query) as JSON
+        DataExportQuery exportQuery = DataExportQuery.findByKey(params.id)
+        if (!exportQuery) {
+            response.status = HttpStatus.NOT_FOUND.value()
+            render([errorCode: HttpStatus.NOT_FOUND.value(), errorMessage: "Unknown data export ${params.id}"] as JSON)
             return
         }
-        render document as JSON
-
+        String locationId = session.warehouse?.id
+        if (exportQuery.locationScoped && !locationId) {
+            response.status = HttpStatus.BAD_REQUEST.value()
+            render([errorCode: HttpStatus.BAD_REQUEST.value(), errorMessage: "A current location is required for data export ${exportQuery.key}"] as JSON)
+            return
+        }
+        List data = exportQuery.locationScoped ?
+                dataService.executeQuery(exportQuery.query, [locationId: locationId]) :
+                dataService.executeQuery(exportQuery.query)
+        if (params.format == "csv") {
+            String csv = dataService.generateCsv(data)
+            response.setHeader("Content-disposition", "attachment; filename=\"${exportQuery.key}.csv\"")
+            render(contentType: "text/csv", text: csv.toString(), encoding: "UTF-8")
+            return
+        }
+        render data as JSON
     }
 
 }
