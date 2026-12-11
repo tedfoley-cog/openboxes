@@ -60,6 +60,7 @@ class RoleInterceptor {
         'console'                   : ['index', 'execute'],
         'inventory'                 : ['createInboundTransfer', 'createConsumed', 'editTransaction', 'deleteTransaction', 'saveTransaction'],
         'inventoryItem'             : ['adjustStock', 'transferStock'],
+        'indicatorApi'              : ['create', 'save', 'edit', 'update', 'delete'],
         'productCatalog'            : ['create', 'importProductCatalog'],
         'productType'               : ['edit', 'delete', 'save', 'update'],
         'transactionEntry'          : ['edit', 'delete', 'save', 'update'],
