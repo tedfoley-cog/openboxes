@@ -10,18 +10,15 @@
 package org.pih.warehouse.api
 
 import grails.converters.JSON
-import org.pih.warehouse.core.Document
-import org.pih.warehouse.core.DocumentCode
+import org.pih.warehouse.data.DataExportQuery
 
 class DataExportApiController {
 
     /**
-     * Custom data export documents backing the React dataExport/index screen.
-     * Mirrors DataExportController.index (documents with the DATA_EXPORT
-     * document code); downloads still go through /dataExport/render.
+     * The predefined custom data exports backing the React dataExport/index
+     * screen; downloads go through /dataExport/render/{key}.
      */
     def list() {
-        List<Document> documents = Document.findAllByDocumentCode(DocumentCode.DATA_EXPORT)
-        render([data: documents.collect { [id: it.id, name: it.name] }] as JSON)
+        render([data: DataExportQuery.values().collect { [id: it.key, name: it.label] }] as JSON)
     }
 }
