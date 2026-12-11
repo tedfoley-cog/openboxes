@@ -18,6 +18,14 @@ class ProductApi extends AuthenticatedApi {
         return request(null, responseSpec, Method.GET, "/products")
     }
 
+    Response search(String name, ResponseSpecification responseSpec) {
+        RequestSpecification requestSpec = new RequestSpecBuilder()
+                .addQueryParam("name", name)
+                .build()
+
+        return request(requestSpec, responseSpec, Method.GET, "/products/search")
+    }
+
     Response save(String body, ResponseSpecification responseSpec) {
         RequestSpecification requestSpec = new RequestSpecBuilder()
                 .setBody(body)

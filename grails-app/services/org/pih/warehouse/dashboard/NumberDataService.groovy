@@ -286,7 +286,9 @@ class NumberDataService {
         def openPurchaseOrdersCount = 0
 
         if (params.value) {
-            def supplierIds = params.list('value').toList().collect { "'$it'" }.join(',')
+            List supplierIds = params.list('value').toList()
+            Map queryParams = [:]
+            supplierIds.eachWithIndex { def supplierId, int i -> queryParams["supplierId${i}".toString()] = supplierId }
             def pendingShipmentStatues = ShipmentStatusCode.listPending().collect { "'$it'" }.join(',')
             def pendingOrderStatuses = OrderStatus.listPending().collect { "'$it'" }.join(',')
             def openPurchaseOrders = dataService.executeQuery("""
@@ -299,12 +301,12 @@ class NumberDataService {
                     LEFT OUTER JOIN shipment ON shipment.id = shipment_item.shipment_id
                 WHERE 
                     o.order_type_id = '${OrderTypeCode.PURCHASE_ORDER.name()}' AND 
-                    o.origin_id in (${supplierIds}) AND 
+                    o.origin_id in (${queryParams.keySet().collect { ':' + it }.join(',')}) AND 
                     (
                         (shipment.id IS NOT NULL AND shipment.current_status IN (${pendingShipmentStatues})) OR 
                         (shipment.id IS NULL AND o.status IN (${pendingOrderStatuses}))
                     )
-            """)
+            """, queryParams)
 
             openPurchaseOrdersCount = openPurchaseOrders?.size() ? openPurchaseOrders[0].openPurchaseOrdersCount : 0
         }

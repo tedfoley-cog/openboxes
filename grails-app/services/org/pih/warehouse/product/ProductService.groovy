@@ -1358,6 +1358,15 @@ class ProductService {
 
     def searchProductDtos(String[] terms) {
         String locale = LocalizationUtil.localizationService.getCurrentLocale().toString()
+        Map queryParams = [
+                exactTerm      : terms?.join(" ") ?: "",
+                displayNameType: SynonymTypeCode.DISPLAY_NAME.name(),
+                locale         : locale,
+        ]
+        terms?.eachWithIndex { String term, int i ->
+            queryParams["termPrefix${i}".toString()] = term + "%"
+            queryParams["termContains${i}".toString()] = "%" + term + "%"
+        }
 
         def query = """
             select distinct
@@ -1373,11 +1382,11 @@ class ProductService {
             product.lot_and_expiry_control as lotAndExpiryControl,
             # Return whether search term returns an exact match
             ifnull(
-                product.product_code = '${terms.join(" ")}' or 
-                product.upc = '${terms.join(" ")}' or 
-                product.ndc = '${terms.join(" ")}' or 
-                product_supplier.supplier_code = '${terms.join(" ")}' or
-                product_supplier.manufacturer_code = '${terms.join(" ")}', false
+                product.product_code = :exactTerm or 
+                product.upc = :exactTerm or 
+                product.ndc = :exactTerm or 
+                product_supplier.supplier_code = :exactTerm or
+                product_supplier.manufacturer_code = :exactTerm, false
             ) as exactMatch,
             (
                 select max(pc.color) 
@@ -1389,8 +1398,8 @@ class ProductService {
             (
                 select s.name from synonym s
                 where s.product_id = product.id
-                and s.synonym_type_code = '${SynonymTypeCode.DISPLAY_NAME}'
-                and s.locale = '${locale}'
+                and s.synonym_type_code = :displayNameType
+                and s.locale = :locale
                 limit 1
             ) as displayName
             from product """
@@ -1403,32 +1412,32 @@ class ProductService {
                 on product.id = synonym.product_id
             left outer join party manufacturer 
                 on product_supplier.manufacturer_id = manufacturer.id 
-                and (${terms.collect { "lower(manufacturer.name) like '${it}%'" }.join(" or ")}) # adding the conditions to join will allow MySQL to optimize the query
+                and (${(0..<terms.length).collect { int i -> "lower(manufacturer.name) like :termPrefix${i}" }.join(" or ")}) # adding the conditions to join will allow MySQL to optimize the query
             left outer join party supplier 
                 on product_supplier.supplier_id = supplier.id 
-                and (${terms.collect { "lower(supplier.name) like '${it}%'" }.join(" or ")})
+                and (${(0..<terms.length).collect { int i -> "lower(supplier.name) like :termPrefix${i}" }.join(" or ")})
             left outer join inventory_item 
                 on product.id = inventory_item.product_id 
-                and (${terms.collect { "lower(inventory_item.lot_number) like '${it}%'" }.join(" or ")})
-            where product.active = 1 and (${terms.collect {"""
-                lower(product.name) like '%${it}%' 
-                or lower(product.product_code) like '${it}%' 
-                or (synonym.synonym_type_code = '${SynonymTypeCode.DISPLAY_NAME}' and synonym.name like '%${it}%')
-                or lower(product.description) like '%${it}%'
-                or lower(product.brand_name) like '${it}%' 
-                or lower(product.manufacturer_code) like '${it}%' 
-                or lower(product.vendor_code) like '${it}%'
-                or lower(product.upc) like '${it}%' 
-                or lower(product.ndc) like '${it}%'
-                or lower(product.unit_of_measure) like '${it}%' 
-                or lower(product_supplier.name) like '%${it}%' 
-                or lower(product_supplier.code) like '${it}%'
-                or lower(product_supplier.product_code) like '${it}%' 
-                or lower(product_supplier.brand_name) like '${it}%'
-                or lower(product_supplier.manufacturer_code) like '${it}%'
-                or lower(product_supplier.manufacturer_name) like '${it}%' 
-                or lower(product_supplier.supplier_code) like '${it}%'
-                or lower(product_supplier.supplier_name) like '${it}%'""" }.join(" or ")}
+                and (${(0..<terms.length).collect { int i -> "lower(inventory_item.lot_number) like :termPrefix${i}" }.join(" or ")})
+            where product.active = 1 and (${(0..<terms.length).collect { int i -> """
+                lower(product.name) like :termContains${i} 
+                or lower(product.product_code) like :termPrefix${i} 
+                or (synonym.synonym_type_code = :displayNameType and synonym.name like :termContains${i})
+                or lower(product.description) like :termContains${i}
+                or lower(product.brand_name) like :termPrefix${i} 
+                or lower(product.manufacturer_code) like :termPrefix${i} 
+                or lower(product.vendor_code) like :termPrefix${i}
+                or lower(product.upc) like :termPrefix${i} 
+                or lower(product.ndc) like :termPrefix${i}
+                or lower(product.unit_of_measure) like :termPrefix${i} 
+                or lower(product_supplier.name) like :termContains${i} 
+                or lower(product_supplier.code) like :termPrefix${i}
+                or lower(product_supplier.product_code) like :termPrefix${i} 
+                or lower(product_supplier.brand_name) like :termPrefix${i}
+                or lower(product_supplier.manufacturer_code) like :termPrefix${i}
+                or lower(product_supplier.manufacturer_name) like :termPrefix${i} 
+                or lower(product_supplier.supplier_code) like :termPrefix${i}
+                or lower(product_supplier.supplier_name) like :termPrefix${i}""" }.join(" or ")}
                 # when the condition is added to the join, we still need to check if there were any results
                 or manufacturer.id is not null  
                 or supplier.id is not null
@@ -1438,7 +1447,7 @@ class ProductService {
             query += " where product.active = 1 "
         }
 
-        def results = dataService.executeQuery(query)
+        def results = dataService.executeQuery(query, queryParams)
 
         return results.collect { new ProductSearchDto(it) }
     }

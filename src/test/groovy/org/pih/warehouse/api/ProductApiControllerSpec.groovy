@@ -127,4 +127,18 @@ class ProductApiControllerSpec extends Specification implements DataTest, Contro
         response.status == 200
         return response.json
     }
+
+    void 'search passes the raw search terms to the service without ad-hoc quote escaping'() {
+        given:
+        ProductService productServiceMock = Mock(ProductService)
+        controller.productService = productServiceMock
+        params.name = "abc\\' OR 1=1"
+
+        when:
+        controller.search()
+
+        then:
+        1 * productServiceMock.searchProductDtos(["abc\\'", "OR", "1=1"] as String[]) >> []
+        response.status == 200
+    }
 }

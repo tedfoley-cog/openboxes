@@ -13,7 +13,6 @@ import au.com.bytecode.opencsv.CSVWriter
 import com.google.zxing.BarcodeFormat
 import grails.gorm.transactions.Transactional
 import grails.validation.ValidationException
-import groovy.sql.Sql
 import org.apache.commons.lang.text.StrSubstitutor
 
 import org.pih.warehouse.core.Comment
@@ -43,6 +42,7 @@ class ShipmentController {
     MailService mailService
     def barcodeService
     def sessionFactory
+    def dataService
     DocumentService documentService
     ShipmentEventManager shipmentEventManager
 
@@ -403,11 +403,10 @@ class ShipmentController {
 				where shipment.id = container.shipment_id
 				and shipment_item.container_id = container.id
 				and shipment_item.product_id = product.id 
-				and shipment.id = ${params.id}"""
+				and shipment.id = :shipmentId"""
 
             StringWriter sw = new StringWriter()
             CSVWriter writer = new CSVWriter(sw)
-            Sql sql = new Sql(sessionFactory.currentSession.connection())
 
             String[] colArray = new String[6]
             colArray.putAt(0, "unit")
@@ -417,7 +416,7 @@ class ShipmentController {
             colArray.putAt(4, "item")
             colArray.putAt(5, "serial number")
             writer.writeNext(colArray)
-            sql.eachRow(query) { row ->
+            dataService.executeQuery(query, [shipmentId: params.id]).each { row ->
 
                 def rowArray = new String[6]
                 rowArray.putAt(0, row[0])
@@ -431,7 +430,6 @@ class ShipmentController {
             log.info "results: " + sw.toString()
             response.setHeader("Content-disposition", "attachment; filename=\"PackingList.csv\"")
             render(contentType: "text/csv", text: sw.toString())
-            sql.close()
         }
     }
 
