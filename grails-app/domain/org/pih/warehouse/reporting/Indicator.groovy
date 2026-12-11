@@ -24,6 +24,6 @@ class Indicator {
     }
 
     static constraints = {
-
+        expression(validator: { String value -> PredefinedIndicator.findByKey(value) != null })
     }
 }

@@ -49,6 +49,7 @@ import org.pih.warehouse.product.ProductSupplier
 import org.pih.warehouse.product.ProductSupplierPreference
 import org.pih.warehouse.product.ProductType
 import org.pih.warehouse.reporting.Indicator
+import org.pih.warehouse.reporting.PredefinedIndicator
 import org.pih.warehouse.reporting.TransactionFact
 import org.pih.warehouse.requisition.Requisition
 import org.pih.warehouse.requisition.RequisitionItem
@@ -73,7 +74,6 @@ class JsonController {
     def shipmentService
     def reportService
     def messageSource
-    def consoleService
     def userService
     def inventorySnapshotService
     def productAvailabilityService
@@ -83,9 +83,9 @@ class JsonController {
 
     def evaluateIndicator() {
         def indicator = Indicator.get(params.id)
-        if (indicator) {
-            def results = consoleService.eval(indicator.expression, true, request)
-            render results.result
+        PredefinedIndicator predefinedIndicator = PredefinedIndicator.findByKey(indicator?.expression)
+        if (predefinedIndicator) {
+            render "${predefinedIndicator.evaluate()}"
         } else {
             render "error"
         }
