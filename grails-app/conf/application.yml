@@ -617,6 +617,16 @@ openboxes:
         pagination:
             enabled: true
             pageSize: 10
+        generic:
+            # Resources (domain names in lowerCamelCase) that /api/generic may create, update or delete.
+            # Users, roles, people, translations, indicators and documents can never be written.
+            writableResources:
+                - locationType
+                - organization
+                - picklist
+                - productGroup
+                - shipment
+                - tag
 
     transactions:
         inventoryBaseline:

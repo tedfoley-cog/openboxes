@@ -4,6 +4,7 @@ import grails.testing.gorm.DataTest
 import grails.testing.services.ServiceUnitTest
 import grails.validation.ValidationException
 
+import org.pih.warehouse.PasswordCodec
 import org.pih.warehouse.auth.AuthService
 import org.pih.warehouse.core.localization.MessageLocalizer
 
@@ -219,5 +220,118 @@ class UserServiceRoleValidationSpec extends Specification implements ServiceUnit
         then: 'both supplementary roles are present'
         manager.roles.contains(financeRole)
         manager.roles.contains(invoiceRole)
+    }
+
+    void "should only bind profile fields, never the password or login state, when updating a user"() {
+        given:
+        browser.password = PasswordCodec.encode.call('browser-secret')
+        String originalHash = browser.password
+        browser.save(validate: false)
+
+        when:
+        service.updateUser(browser.id, admin.id, [], [
+                firstName      : 'Renamed',
+                password       : 'attacker-secret',
+                passwordConfirm: 'attacker-secret',
+                lastLoginDate  : new Date(0),
+        ])
+
+        then:
+        browser.firstName == 'Renamed'
+        browser.password == originalHash
+        browser.lastLoginDate == null
+    }
+
+    void "should reject #requester updating #target, who outranks them"() {
+        given:
+        User requestingUser = this."${requester}"
+        User targetUser = this."${target}"
+
+        when:
+        service.updateUser(targetUser.id, requestingUser.id, [], [firstName: 'Hijacked'])
+
+        then:
+        thrown(ValidationException)
+        targetUser.firstName != 'Hijacked'
+
+        where:
+        requester | target
+        'manager' | 'admin'
+        'admin'   | 'superuser'
+        'browser' | 'manager'
+    }
+
+    void "should allow #requester to update #target"() {
+        given:
+        User requestingUser = this."${requester}"
+        User targetUser = this."${target}"
+        targetUser.password = PasswordCodec.encode.call('target-secret')
+        targetUser.save(validate: false)
+
+        when:
+        service.updateUser(targetUser.id, requestingUser.id, [], [firstName: 'Renamed'])
+
+        then:
+        targetUser.firstName == 'Renamed'
+
+        where:
+        requester   | target
+        'browser'   | 'browser'
+        'manager'   | 'browser'
+        'admin'     | 'manager'
+        'superuser' | 'admin'
+    }
+
+    void "canUserEditPassword should be #expected for #requester editing #target"() {
+        expect:
+        service.canUserEditPassword(this."${requester}", this."${target}") == expected
+
+        where:
+        requester   | target      || expected
+        'browser'   | 'browser'   || true
+        'admin'     | 'manager'   || true
+        'superuser' | 'admin'     || true
+        'admin'     | 'superuser' || false
+        'manager'   | 'browser'   || false
+    }
+
+    void "should not accept the stored password value itself as a password"() {
+        given:
+        browser.password = storedPassword
+        browser.save(validate: false)
+
+        expect:
+        !service.authenticateUsingDatabase('browser', storedPassword)
+
+        where:
+        storedPassword << [
+                'b6K0FGUxqBm/6njksly98K5lWvY=', // legacy unsalted hash of 'browser-secret'
+                PasswordCodec.encode.call('browser-secret'),
+                'plaintext-secret',
+        ]
+    }
+
+    void "should log in with a legacy unsalted hash and upgrade it to a salted hash"() {
+        given:
+        browser.password = 'b6K0FGUxqBm/6njksly98K5lWvY=' // legacy unsalted hash of 'browser-secret'
+        browser.save(validate: false)
+
+        expect:
+        service.authenticateUsingDatabase('browser', 'browser-secret')
+        browser.password.startsWith('pbkdf2_sha256$')
+        service.authenticateUsingDatabase('browser', 'browser-secret')
+        !service.authenticateUsingDatabase('browser', 'wrong-secret')
+    }
+
+    void "should salt new password hashes"() {
+        when:
+        String first = PasswordCodec.encode.call('same-secret')
+        String second = PasswordCodec.encode.call('same-secret')
+
+        then:
+        first != second
+        PasswordCodec.matches('same-secret', first)
+        PasswordCodec.matches('same-secret', second)
+        !PasswordCodec.matches(first, first)
     }
 }

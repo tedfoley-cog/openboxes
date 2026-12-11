@@ -389,14 +389,14 @@ class LoadDataService {
 
             User user = new User(
                     username: attr.username,
-                    password: attr.username, // FIXME: What is default password?
-                    passwordConfirm: attr.username,
                     firstName: attr.firstName,
                     lastName: attr.lastName,
                     email: attr.email,
-                    active: false,
-                    roles: userRoles,
             )
+            // FIXME: What is default password?
+            user.updatePassword(attr.username, attr.username)
+            user.active = false
+            userRoles.each { user.addToRoles(it) }
 
             user.save(failOnError: true)
         }

@@ -18,11 +18,11 @@ class UserControllerSpec extends Specification implements ControllerUnitTest<Use
         controller.userService = Spy(UserService)
 
         // several controller actions read session.user.id
-        session.user = new User(username: "asd",
+        User currentUser = new User(username: "asd",
             firstName: "Asd",
-            lastName: "Qwe",
-            password: "test123",
-            passwordConfirm: "test123").save(flush: true)
+            lastName: "Qwe")
+        currentUser.updatePassword("test123", "test123")
+        session.user = currentUser.save(flush: true)
     }
 
     void "test redirecting from index action"() {
@@ -76,6 +76,29 @@ class UserControllerSpec extends Specification implements ControllerUnitTest<Use
         response.redirectedUrl.startsWith('/user/edit/')
         flash.message != null
         User.count() == 2
+    }
+
+    void "test saving a user binds only allowlisted fields and salts the password"() {
+        when:
+        stubMessager.message = { args -> return "success" }
+        controller.metaClass.warehouse = stubMessager
+        controller.params.username = "Salted"
+        controller.params.firstName = "John"
+        controller.params.lastName = "Doe"
+        controller.params.password = "Password123"
+        controller.params.passwordConfirm = "Password123"
+        controller.params.active = "true"
+        controller.params.lastLoginDate = "2020-01-01"
+        request.method = "POST"
+        controller.save()
+        User saved = User.findByUsername("Salted")
+
+        then:
+        saved
+        !saved.active
+        saved.lastLoginDate == null
+        saved.password.startsWith('pbkdf2_sha256$')
+        PasswordCodec.matches("Password123", saved.password)
     }
 
     void "test list renders the React app shell"() {

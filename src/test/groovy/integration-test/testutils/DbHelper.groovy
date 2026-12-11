@@ -115,14 +115,14 @@ class DbHelper {
     }
 
     static User findOrCreateUser(firstName, lastName, email, username, password, active) {
-        User.findByUsernameOrEmail(username, email) ?: new User(
-            active: active,
-            email: email,
-            firstName: firstName,
-            lastName: lastName,
-            password: password,
-            username: username
-        ).save(failOnError: true, flush: true)
+        User existing = User.findByUsernameOrEmail(username, email)
+        if (existing) {
+            return existing
+        }
+        User user = new User(email: email, firstName: firstName, lastName: lastName, username: username)
+        user.updatePassword(password as String, password as String)
+        user.active = active
+        return user.save(failOnError: true, flush: true)
     }
 
     static User findOrCreateAdminUser(firstName, lastName, email, username, password, active) {
