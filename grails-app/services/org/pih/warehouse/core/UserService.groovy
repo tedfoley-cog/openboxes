@@ -14,15 +14,24 @@ import grails.core.GrailsApplication
 import grails.gorm.transactions.Transactional
 import grails.util.Holders
 import grails.validation.ValidationException
+import grails.web.databinding.DataBindingUtils
 import groovy.sql.Sql
 import org.apache.http.auth.AuthenticationException
 import org.hibernate.sql.JoinType
 import org.pih.warehouse.LocalizationUtil
+import org.pih.warehouse.PasswordCodec
 import org.pih.warehouse.auth.AuthService
 import org.pih.warehouse.core.localization.MessageLocalizer
 
 @Transactional
 class UserService {
+
+    /**
+     * The only user fields that may be bound from request data on update.
+     * Password, roles, location roles and activation are applied separately,
+     * after their permission checks.
+     */
+    static final List<String> UPDATABLE_FIELDS = ['username', 'firstName', 'lastName', 'email', 'locale', 'timezone', 'rememberLastLocation', 'warehouse']
 
     def authService
     def dataSource
@@ -83,6 +92,12 @@ class UserService {
 
         rejectRoleKeysInParams(userInstance, params)
 
+        if (!canManageUser(requestingUser, userInstance)) {
+            String message = messageLocalizer.localize('user.errors.cannotModifyUser.message', requestingUser?.username, userInstance?.username)
+            userInstance.errors.reject('user.errors.cannotModifyUser.message', [requestingUser?.username, userInstance?.username] as Object[], message)
+            throw new ValidationException(message, userInstance.errors)
+        }
+
         if (requestedRoleIds) {
             validateAndApplyRoleChanges(requestingUser, userInstance, requestedRoleIds)
         }
@@ -90,13 +105,11 @@ class UserService {
             validateAndApplyLocationRoleChanges(requestingUser, userInstance, params)
         }
 
-        // Password in the db is different from the one specified
-        // so the user must have changed the password.  We need
-        // to compare the password with confirm password before
-        // setting the new password in the database
-        userInstance.properties = params
-        // Needed to bypass the password == passwordConfirm validation
-        userInstance.passwordConfirm = userInstance.password
+        // Passwords are only changed through changePassword(), which checks canUserEditPassword
+        DataBindingUtils.bindObjectToInstance(userInstance, params, UPDATABLE_FIELDS, [], null)
+        if (params.containsKey('active')) {
+            userInstance.active = params.active in [true, 'true', 'on']
+        }
         // Do not allow user to set his/her locale to translation mode locale
         def localizationModeLocale = new Locale(grailsApplication.config.openboxes.locale.localizationModeLocale)
         if (params.locale && LocalizationUtil.getLocale(params.locale) == localizationModeLocale) {
@@ -113,11 +126,8 @@ class UserService {
             throw new AuthenticationException(errorMessage)
         }
 
-        if (user.password != password) {
-            user.password = password?.encodeAsPassword()
-            user.passwordConfirm = passwordConfirm?.encodeAsPassword()
-            user.save(failOnError: true)
-        }
+        user.updatePassword(password, passwordConfirm)
+        user.save(failOnError: true)
     }
 
     void assignDefaultRoles(User userInstance) {
@@ -610,10 +620,15 @@ class UserService {
      */
     def authenticateUsingDatabase(username, password) {
         def userInstance = User.findByUsernameOrEmail(username, username)
-        if (userInstance) {
-            return (userInstance.password == password.encodeAsPassword() || userInstance.password == password)
+        if (!userInstance || !PasswordCodec.matches(password as String, userInstance.password)) {
+            return false
         }
-        return false
+        if (PasswordCodec.isLegacyHash(userInstance.password)) {
+            // Upgrade the unsalted legacy hash to a salted one now that we know the raw password
+            userInstance.password = PasswordCodec.encode.call(password as String)
+            userInstance.save()
+        }
+        return true
     }
 
     def getDashboardConfig(User user, String id) {
@@ -706,7 +721,29 @@ class UserService {
     }
 
     Boolean canUserEditPassword(User currentUser, User userToEdit) {
-        currentUser?.id == userToEdit.id || isUserAdmin(currentUser)
+        if (!currentUser || !userToEdit) {
+            return false
+        }
+        return currentUser.id == userToEdit.id || (isUserAdmin(currentUser) && canManageUser(currentUser, userToEdit))
+    }
+
+    /**
+     * A user may modify themselves, or another user whose every role they are
+     * allowed to assign or remove, i.e. the requester must outrank (or match)
+     * every role the target holds. This stops a manager from editing an admin
+     * or an admin from editing a superuser.
+     */
+    Boolean canManageUser(User requestingUser, User targetUser) {
+        if (!requestingUser || !targetUser) {
+            return false
+        }
+        if ((targetUser.id && requestingUser.id == targetUser.id) || isSuperuser(requestingUser)) {
+            return true
+        }
+        if (!isUserManager(requestingUser)) {
+            return false
+        }
+        return targetUser.getAllRoles().every { Role role -> canAddOrRemoveRole(requestingUser, role) }
     }
 
 }

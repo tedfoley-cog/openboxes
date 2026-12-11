@@ -120,8 +120,7 @@ class AuthApiController {
         userInstance.lastName = json.lastName
         userInstance.email = json.email
         if (json.password) {
-            userInstance.password = (json.password as String).encodeAsPassword()
-            userInstance.passwordConfirm = (json.passwordConfirm as String).encodeAsPassword()
+            userInstance.updatePassword(json.password as String, (json.passwordConfirm ?: '') as String)
         }
         userInstance.locale = json.locale ? new Locale(json.locale as String) : null
         userInstance.timezone = json.timezone ?: null

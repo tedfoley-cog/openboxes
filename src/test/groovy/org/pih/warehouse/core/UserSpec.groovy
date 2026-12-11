@@ -23,10 +23,11 @@ class UserSpec extends Specification implements DomainUnitTest<User> {
         role2.id = 3
 
         and: 'a user with those roles'
-        User user = new User(locationRoles: [
+        User user = new User()
+        user.locationRoles = [
                 new LocationRole(location: location1, role: role1),
                 new LocationRole(location: location2, role: role2),
-        ])
+        ]
 
         expect:
         assert user.locationRolePairs() == [
@@ -43,10 +44,11 @@ class UserSpec extends Specification implements DomainUnitTest<User> {
         Role role2 = new Role(roleType: RoleType.ROLE_BROWSER)
 
         and: 'a user with those roles'
-        User user = new User(locationRoles: [
+        User user = new User()
+        user.locationRoles = [
                 new LocationRole(location: location1, role: role1),
                 new LocationRole(location: location2, role: role2),
-        ])
+        ]
 
         expect:
         assert user.locationRolesDescription() == "boston: Manager | miami: Browser"
@@ -54,7 +56,8 @@ class UserSpec extends Specification implements DomainUnitTest<User> {
 
     void 'getHighestRole should return nothing when user has no roles'() {
         given:
-        User user = new User(roles: [])
+        User user = new User()
+        user.roles = []
         Location location = new Location()
 
         expect:
@@ -101,11 +104,10 @@ class UserSpec extends Specification implements DomainUnitTest<User> {
         given:
         User user = new User(
                 username: "username",
-                password: "hunter2",
-                passwordConfirm: "hunter2",
                 firstName: "fname",
                 lastName: "lname",
         )
+        user.updatePassword("hunter2", "hunter2")
 
         expect:
         assert user.validate()

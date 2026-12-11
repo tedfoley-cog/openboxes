@@ -15,8 +15,8 @@ class UserDomainSpec extends Specification implements DataTest {
         def user = new User(
                 username: "asd",
                 firstName: "Asd",
-                lastName: "Qwe",
-                password: "test123")
+                lastName: "Qwe")
+        user.updatePassword("test123", null)
 
         then:
         user.validate()
@@ -26,8 +26,8 @@ class UserDomainSpec extends Specification implements DataTest {
         when:
         def user = new User(
                 firstName: "Asd",
-                lastName: "Qwe",
-                password: "test123")
+                lastName: "Qwe")
+        user.updatePassword("test123", null)
 
         then:
         !user.validate()

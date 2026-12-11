@@ -174,11 +174,10 @@ class AuthController {
     def handleSignup() {
         def userInstance = new User()
         if ("POST".equalsIgnoreCase(request.getMethod())) {
-            userInstance.properties = params
+            bindData(userInstance, params, [include: ['firstName', 'lastName', 'email', 'locale', 'timezone']])
 
             if (params.password) {
-                userInstance.password = params.password.encodeAsPassword()
-                userInstance.passwordConfirm = params.passwordConfirm.encodeAsPassword()
+                userInstance.updatePassword(params.password as String, (params.passwordConfirm ?: '') as String)
             }
             userInstance.active = Boolean.FALSE
 

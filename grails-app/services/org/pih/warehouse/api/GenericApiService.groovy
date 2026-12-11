@@ -13,6 +13,8 @@ import grails.core.GrailsApplication
 import grails.core.GrailsDomainClass
 import grails.gorm.transactions.Transactional
 import grails.validation.ValidationException
+import grails.web.databinding.DataBindingUtils
+import org.apache.http.auth.AuthenticationException
 import org.grails.web.json.JSONArray
 import org.grails.web.json.JSONObject
 import org.hibernate.ObjectNotFoundException
@@ -22,6 +24,18 @@ import org.hibernate.criterion.Restrictions
 
 @Transactional
 class GenericApiService {
+
+    /**
+     * Authentication/authorization domains are never exposed through the generic API.
+     */
+    static final List<String> RESTRICTED_RESOURCES = ['User', 'Role', 'LocationRole']
+
+    /**
+     * Domains that can never be written through the generic API, even if listed in
+     * openboxes.api.generic.writableResources: credentials and roles (Person rows
+     * may be Users), translations, and stored dashboard expressions or SQL documents.
+     */
+    static final List<String> NON_WRITABLE_RESOURCES = RESTRICTED_RESOURCES + ['Person', 'Localization', 'Indicator', 'Document', 'DocumentType']
 
     SessionFactory sessionFactory
     GrailsApplication grailsApplication
@@ -42,7 +56,35 @@ class GenericApiService {
         if (!domainClass) {
             throw new IllegalAccessException("No domain class ${className} could be found")
         }
+        if (domainClass.clazz.simpleName in RESTRICTED_RESOURCES) {
+            throw new AuthenticationException("Resource ${resourceName} is not available through the generic API")
+        }
         return domainClass.clazz
+    }
+
+    Class getWritableDomainClass(String resourceName) {
+        Class domainClass = getDomainClass(resourceName)
+        List<String> writableResources = grailsApplication.config.getProperty('openboxes.api.generic.writableResources', List, [])
+        boolean allowed = writableResources.any { it.toString().capitalize() == domainClass.simpleName }
+        if (!allowed || domainClass.simpleName in NON_WRITABLE_RESOURCES) {
+            throw new AuthenticationException("Resource ${resourceName} cannot be modified through the generic API")
+        }
+        return domainClass
+    }
+
+    /**
+     * Binds a JSON body onto a domain object. Associations may only be referenced by
+     * id: a nested object with any other field would otherwise be bound onto the
+     * associated record (e.g. {"requisition": {"id": "1", "name": "x"}} edits the requisition).
+     */
+    void bindJson(Object domainObject, JSONObject jsonObject) {
+        jsonObject.each { key, value ->
+            Collection items = value instanceof Collection ? value : [value]
+            if (items.any { it instanceof Map && !(it.keySet() - ['id']).isEmpty() }) {
+                throw new IllegalArgumentException("Association ${key} can only be referenced by id")
+            }
+        }
+        DataBindingUtils.bindObjectToInstance(domainObject, jsonObject, null, ['id', 'version'], null)
     }
 
     List getList(String resourceName, Map params) {
@@ -62,7 +104,7 @@ class GenericApiService {
 
     Object createObject(String resourceName, JSONObject jsonObject) {
         log.debug "Create object " + jsonObject.class + ": " + jsonObject
-        def domainClass = getDomainClass(resourceName)
+        def domainClass = getWritableDomainClass(resourceName)
 
         def domainObject
         if (jsonObject.id) {
@@ -70,7 +112,7 @@ class GenericApiService {
         } else {
             domainObject = domainClass.newInstance()
         }
-        domainObject.properties = jsonObject
+        bindJson(domainObject, jsonObject)
         if (domainObject.hasErrors() || !domainObject.save()) {
             throw new ValidationException("Cannot create product due to validation errors", domainObject.errors)
         }
@@ -88,8 +130,9 @@ class GenericApiService {
 
     Object updateObject(String resourceName, String id, JSONObject jsonObject) {
         log.debug "Update " + jsonObject
+        getWritableDomainClass(resourceName)
         def domainObject = getObject(resourceName, id)
-        domainObject.properties = jsonObject
+        bindJson(domainObject, jsonObject)
         if (domainObject.hasErrors() || !domainObject.save()) {
             throw new ValidationException("Cannot create product due to validation errors", domainObject.errors)
         }
@@ -98,6 +141,7 @@ class GenericApiService {
 
     boolean deleteObject(String resourceName, String id) {
         log.debug "Delete " + id
+        getWritableDomainClass(resourceName)
         def domainObject = getObject(resourceName, id)
         return domainObject.delete()
     }

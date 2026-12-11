@@ -10,6 +10,7 @@
 package org.pih.warehouse.core
 
 import grails.util.Holders
+import org.pih.warehouse.PasswordCodec
 import util.StringUtil
 import grails.converters.JSON
 
@@ -44,17 +45,32 @@ class User extends Person {
         dashboardConfig(sqlType: "longblob")
     }
     static transients = ["passwordConfirm"]
+
+    /**
+     * Hashes and sets a new password. Confirmation is compared on the raw values
+     * because every hash is salted, so two hashes of the same password differ.
+     */
+    void updatePassword(String rawPassword, String rawPasswordConfirm) {
+        password = rawPassword ? PasswordCodec.encode.call(rawPassword) : null
+        passwordConfirm = rawPasswordConfirm == null || rawPasswordConfirm == rawPassword ? password : rawPasswordConfirm
+    }
+    // Authentication and authorization state must never be set by data binding
+    // (request params, JSON bodies, imports, nested association binding).
+    // Use updatePassword() and the role/activation methods on UserService instead.
     static constraints = {
         username(blank: false, unique: true, maxSize: 255)
-        password(blank: false, minSize: 6, maxSize: 255, validator: { password, obj ->
+        password(bindable: false, blank: false, minSize: 6, maxSize: 255, validator: { password, obj ->
             def passwordConfirm = obj.properties['passwordConfirm']
             if (passwordConfirm == null) return true // skip matching password validation (only important when setting/resetting pass)
             passwordConfirm == password ? true : ['invalid.matchingpasswords']
         })
-        passwordConfirm(blank: false)
+        passwordConfirm(bindable: false, blank: false)
+        roles(bindable: false)
+        locationRoles(bindable: false)
+        active(bindable: false, nullable: true)
         locale(nullable: true)
         timezone(nullable: true)
-        lastLoginDate(nullable: true)
+        lastLoginDate(bindable: false, nullable: true)
         //useSavedLocation(nullable:true)
         warehouse(nullable: true)
         manager(nullable: true)
