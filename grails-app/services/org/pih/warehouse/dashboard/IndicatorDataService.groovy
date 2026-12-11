@@ -129,6 +129,7 @@ class IndicatorDataService {
         List listValues = params.list('value').toList()
         String extraCondition = ''
         String conditionStarter = 'where'
+        Map categoryParams = [:]
 
         if( listFiltersSelected.contains('category') && listValues.size() > 0) {
             extraCondition = """
@@ -137,7 +138,8 @@ class IndicatorDataService {
             where (
             """
             for(int i = 0; i < listValues.size(); i ++) {
-                extraCondition = "${extraCondition} c.id = '${listValues[i]}'"
+                extraCondition = "${extraCondition} c.id = :categoryId${i}"
+                categoryParams["categoryId${i}".toString()] = listValues[i]
                 extraCondition = i<listValues.size() - 1 ? "${extraCondition} or" : extraCondition
             }
             conditionStarter = ') and'
@@ -177,7 +179,7 @@ class IndicatorDataService {
                 'monthBegin'  : monthBegin,
                 'destination' : destination?.id,
                 'origin'      : location.id,
-            ]);
+            ] + categoryParams);
 
             averageFillRate[0] == null ? averageFillRateResult.push(0) : averageFillRateResult.push(averageFillRate[0][0])
 
@@ -195,7 +197,7 @@ class IndicatorDataService {
                 'monthBegin'  : monthBegin,
                 'destination' : destination?.id,
                 'origin'      : location.id,
-            ]);
+            ] + categoryParams);
 
             requestLinesSubmitted[0] == null ? requestLinesSubmittedResult.push(0) : requestLinesSubmittedResult.push(requestLinesSubmitted[0][0])
 
@@ -213,7 +215,7 @@ class IndicatorDataService {
                 'monthBegin'  : monthBegin,
                 'destination' : destination?.id,
                 'origin'      : location.id,
-            ]);
+            ] + categoryParams);
 
             linesCancelledStockout[0] == null ? linesCancelledStockoutResult.push(0) : linesCancelledStockoutResult.push(linesCancelledStockout[0][0])
         }
@@ -253,6 +255,7 @@ class IndicatorDataService {
         today.clearTime()
         String extraCondition = ''
         String conditionStarter = 'where'
+        Map categoryParams = [:]
 
         if( listFiltersSelected.contains('category') && listValues.size() > 0) {
             extraCondition = """
@@ -261,7 +264,8 @@ class IndicatorDataService {
             where (
             """
             for(int i = 0; i < listValues.size(); i ++) {
-                extraCondition = "${extraCondition} c.id = '${listValues[i]}'"
+                extraCondition = "${extraCondition} c.id = :categoryId${i}"
+                categoryParams["categoryId${i}".toString()] = listValues[i]
                 extraCondition = i<listValues.size() - 1 ? "${extraCondition} or" : extraCondition
             }
             conditionStarter = ') and'
@@ -288,8 +292,7 @@ class IndicatorDataService {
                 'monthBegin'  : monthBegin,
                 'monthEnd'    : monthEnd,
                 'origin'      : origin.id,
-                'listValues'  : listValues,
-            ]);
+            ] + categoryParams);
 
             averageFillRate[0] == null ? averageFillRateResult.push(0) : averageFillRateResult.push(averageFillRate[0][0])
         }
